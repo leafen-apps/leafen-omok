@@ -1,18 +1,19 @@
 // A small stand-in for Leafen around the built worker: the Extism calls, the
 // app's SQLite file and people's names, as docs/leafen-guide.md describes them.
 // It is for trying the worker here; it is no Leafen, and never in the package.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { WASI } from "node:wasi";
 
 const here = (name) => new URL(`../${name}`, import.meta.url);
 export const manifest = JSON.parse(readFileSync(here("leafen-service-app.json")));
 
-export async function openHost({ people = { dana: "Dana", min: "Min", jo: "Jo" } } = {}) {
+export async function openHost({ people = { dana: "Dana", min: "Min", jo: "Jo" }, before } = {}) {
   if (!existsSync(here("workers/main.wasm"))) throw new Error("Build the worker first: AGENTS.md says how.");
   const module = await WebAssembly.compile(readFileSync(here("workers/main.wasm")));
   const data = new DatabaseSync(":memory:");
-  data.exec(readFileSync(here("data/1.sql"), "utf8"));
+  const steps = readdirSync(here("data/")).filter((name) => /^\d+\.sql$/.test(name)).sort((a, b) => Number.parseInt(a) - Number.parseInt(b));
+  for (const step of steps) { data.exec(readFileSync(here(`data/${step}`), "utf8")); if (step === "1.sql") before?.(data); }
   const notices = [];              // what the app told people
   const rooms = new Map();         // each room's connections: { person | guest, hear(text) }
   const clock = { ahead: 0 };      // seconds the worker's clock runs ahead, to try what takes days

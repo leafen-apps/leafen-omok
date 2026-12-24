@@ -144,6 +144,30 @@ type game struct {
 }
 
 func (now *game) over() bool { return now.winner != 0 || now.full }
+
+// dead tells whether no five can come any more: every five points in a row hold both colors.
+func (now *game) dead() bool {
+	if now.winner != 0 || len(now.moves) < 60 {
+		return false
+	}
+	for point := 0; point < points; point++ {
+		for _, line := range [][2]int{{1, 0}, {0, 1}, {1, 1}, {-1, 1}} {
+			x, y := point%size+4*line[0], point/size+4*line[1]
+			if x < 0 || x >= size || y >= size {
+				continue
+			}
+			seen := byte(0)
+			for i := 0; i < 5; i++ {
+				seen |= now.board[point+i*(line[0]+line[1]*size)]
+			}
+			if seen != 3 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func (now *game) turn() byte { return byte(len(now.moves)%2) + 1 }
 
 // play puts the next stone. It answers "", or why it may not be: over, taken, long, fours, threes.

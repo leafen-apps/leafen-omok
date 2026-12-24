@@ -46,9 +46,11 @@
     yes.onclick = () => { box.remove(); done(true); }; no.onclick = () => { box.remove(); done(false); };
     document.body.append(box); box.showModal();
   });
+  const context = () => ({ leafen: "context", place: "app", language, theme: dark.matches ? "dark" : "light", open: asked.get("open") ?? undefined, ...(guest ? { guest: true, room } : {}), can: { rooms: !guest, invite: !guest } });
+  dark.addEventListener("change", () => frame.contentWindow.postMessage(context(), "*")); // told again as it changes, as Leafen does
   addEventListener("message", async ({ source, data }) => {
     if (source !== frame.contentWindow) return;
-    if (data.leafen === "hello") return source.postMessage({ leafen: "context", place: "app", language, theme: dark.matches ? "dark" : "light", open: asked.get("open") ?? undefined, ...(guest ? { guest: true, room } : {}), can: { rooms: !guest, invite: !guest } }, "*");
+    if (data.leafen === "hello") return source.postMessage(context(), "*");
     if (data.leafen === "go") { window.placed = data.open; return source.postMessage({ leafen: "open", open: data.open }, "*"); }
     const answer = answers[data.leafen];
     if (answer) source.postMessage({ leafen: "result", id: data.id, ...await answer(data) }, "*");

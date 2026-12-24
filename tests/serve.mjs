@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import { extname, normalize } from "node:path";
 import { openHost } from "./host.mjs";
 
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".png": "image/png" };
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".png": "image/png", ".mp3": "audio/mpeg" };
 export async function serve(port = 8017, options = { people: { dana: "Dana", min: "민서", jo: "Jo", ada: "Ada" } }) {
   const host = await openHost(options);
   const server = createServer(async (asked, answer) => {
@@ -28,7 +28,7 @@ export async function serve(port = 8017, options = { people: { dana: "Dana", min
       answer.setHeader("content-type", types[extname(name)] ?? "application/octet-stream");
       if (name.startsWith("ui/")) {
         answer.setHeader("access-control-allow-origin", "*");
-        answer.setHeader("content-security-policy", "sandbox allow-scripts; default-src 'none'; script-src http: 'unsafe-inline'; style-src http: 'unsafe-inline'; img-src http: data: blob:; font-src http:; connect-src ws:");
+        answer.setHeader("content-security-policy", "sandbox allow-scripts; default-src 'none'; script-src http: 'unsafe-inline'; style-src http: 'unsafe-inline'; img-src http: data: blob:; media-src http: blob:; font-src http:; connect-src ws:");
       }
       answer.end(file);
     } catch { answer.statusCode = 404; answer.end(); }

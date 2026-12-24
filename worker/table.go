@@ -18,7 +18,7 @@ const (
 	idleEnds   = 14 * 86400 // and the server ends it so
 	idleWins   = 3 * 86400  // seconds without a move, and the other may end the game as won
 	fewMoves   = 5          // a game given up before this many moves isn't counted
-	standStep  = 4          // how strong the computer is that plays for someone gone
+	pairStep   = -2         // in the games kept: two at one screen, where -1 is two at a table
 )
 
 // match is what is played at a table.
@@ -37,7 +37,8 @@ type match struct {
 	// A clock runs only once both said they are ready, and waits again once
 	// a move's time went by with no one there to say so.
 	Ready [2]bool `json:"ready"`
-	Tried [2]bool `json:"tried"` // who asked for something already in this turn
+	Tried [2]bool `json:"tried"`          // who asked for something already in this turn
+	Gain  *[2]int `json:"gain,omitempty"` // what the round that ended gave each seat in skill, where it counted
 }
 
 const openingMoves = 3
@@ -64,8 +65,8 @@ func (now *table) startClock() {
 func (now *table) begin(black int) {
 	now.State, now.Round, now.Black = "playing", now.Round+1, black
 	now.Moves, now.Winner, now.How, now.Ask, now.Again = "", -1, "", ask1{}, [2]bool{}
-	now.Stand, now.Helped, now.Asked, now.Listed = [2]bool{}, false, "", false
-	now.Ready, now.Tried = [2]bool{}, [2]bool{}
+	now.Stand, now.Helped, now.Asked, now.Listed, now.Declined = [2]bool{}, false, "", false, false
+	now.Ready, now.Tried, now.Gain = [2]bool{}, [2]bool{}, nil
 	now.Opening, now.Opener = now.Swap, black
 	now.startClock()
 	if now.Clock > 0 {
@@ -105,7 +106,7 @@ func (now *table) firstBlack() int {
 // end closes a round, and answers what is to be kept of it with the table.
 func (now *table) end(winner int, how string) ([]sqlStep, error) {
 	now.State, now.Winner, now.How, now.Ask, now.Deadline = "over", winner, how, ask1{}, 0
-	if how == "void" {
+	if how == "void" || len(now.Moves) == 0 { // nothing was played
 		return nil, nil
 	}
 	steps := []sqlStep{}
@@ -122,6 +123,9 @@ func (now *table) end(winner int, how string) ([]sqlStep, error) {
 			result = "lost"
 		}
 		steps = append(steps, keepFinished(person, key, personOf(now.Seats[1-seat]), -1, color, now.Renju, now.Moves, result, how)...)
+		if !now.guests() && !now.Helped && !now.Opening && (len(now.Moves)/2 >= fewMoves || how == "five") {
+			steps = append(steps, tally(person, peopleFoe, color, now.Renju, result))
+		}
 	}
 	if now.guests() || now.Helped || now.Opening || len(now.Moves)/2 < fewMoves && how != "five" {
 		return steps, nil
@@ -178,6 +182,8 @@ func (now *table) score() ([]sqlStep, error) {
 	if counted < scoredAWeek {
 		after[black], after[white] = skillAfter(was[black].skill, was[white].skill, edge, result)
 	}
+	now.Gain = &[2]int{}
+	now.Gain[now.Black], now.Gain[1-now.Black] = after[black]-was[black].skill, after[white]-was[white].skill
 	steps := []sqlStep{}
 	for _, person := range []string{black, white} {
 		each := was[person]
@@ -187,13 +193,17 @@ func (now *table) score() ([]sqlStep, error) {
 			each.run = 0
 		}
 		each.longest = max(each.longest, each.run)
-		steps = append(steps, sqlExec(`INSERT INTO players (person, skill, scored, games, wins, run, longest) VALUES (?1, ?2, 1, 1, ?3, ?4, ?5)
-			ON CONFLICT (person) DO UPDATE SET skill = ?2, scored = scored + 1, games = games + 1, wins = wins + ?3, run = ?4, longest = ?5`,
-			person, after[person], yes(person == winner), each.run, each.longest))
+		steps = append(steps, sqlExec(`INSERT INTO players (person, skill, scored, games, wins, run, longest, lost) VALUES (?1, ?2, 1, 1, ?3, ?4, ?5, ?6)
+			ON CONFLICT (person) DO UPDATE SET skill = ?2, scored = scored + 1, games = games + 1, wins = wins + ?3, run = ?4, longest = ?5, lost = lost + ?6`,
+			person, after[person], yes(person == winner), each.run, each.longest, yes(winner != "" && person != winner)))
 	}
 	if winner != "" {
 		if wins[winner] < winsAWeek {
-			steps = append(steps, weekWon(week, winner, 1, 0))
+			loser := black
+			if winner == black {
+				loser = white
+			}
+			steps = append(steps, weekPlayed(week, winner, 1, 0, 0), weekPlayed(week, loser, 0, 0, 1))
 		}
 		wins[winner]++
 	}
@@ -216,43 +226,48 @@ type said struct {
 type shownSeat struct {
 	Kind   string `json:"kind"` // person, guest or ""
 	Stand  bool   `json:"stand"`
-	Silent int64  `json:"silent"` // seconds
+	Silent int64  `json:"silent"`         // seconds
+	Free   bool   `json:"free,omitempty"` // a guest's whose screen is gone: another may sit down
 }
 type shown struct {
-	V       int          `json:"v"`
-	State   string       `json:"state"`
-	Round   int          `json:"round"`
-	Seats   [2]shownSeat `json:"seats"`
-	Swap    bool         `json:"swap"`
-	Opening bool         `json:"opening"`
-	Opener  int          `json:"opener"`
-	Turn    int          `json:"turn"` // the seat to move
-	Black   int          `json:"black"`
-	Renju   bool         `json:"renju"`
-	Clock   int          `json:"clock"`
-	Left    int64        `json:"left"` // milliseconds for this move
-	Moves   string       `json:"moves"`
-	Ask     ask1         `json:"ask"`
-	Again   [2]bool      `json:"again"`
-	Winner  int          `json:"winner"`
-	How     string       `json:"how"`
-	Asked   bool         `json:"asked"`
-	Listed  bool         `json:"listed"`
-	Ready   [2]bool      `json:"ready"`
-	Tried   [2]bool      `json:"tried"`
-	Idle    int64        `json:"idle"` // seconds since the last move
+	V        int          `json:"v"`
+	State    string       `json:"state"`
+	Round    int          `json:"round"`
+	Seats    [2]shownSeat `json:"seats"`
+	Swap     bool         `json:"swap"`
+	Opening  bool         `json:"opening"`
+	Opener   int          `json:"opener"`
+	Turn     int          `json:"turn"` // the seat to move
+	Black    int          `json:"black"`
+	Renju    bool         `json:"renju"`
+	Clock    int          `json:"clock"`
+	Left     int64        `json:"left"` // milliseconds for this move
+	Moves    string       `json:"moves"`
+	Ask      ask1         `json:"ask"`
+	Again    [2]bool      `json:"again"`
+	Winner   int          `json:"winner"`
+	How      string       `json:"how"`
+	Asked    bool         `json:"asked"`
+	Listed   bool         `json:"listed"`
+	Declined bool         `json:"declined,omitempty"`
+	Watch    bool         `json:"watch"`
+	Ready    [2]bool      `json:"ready"`
+	Tried    [2]bool      `json:"tried"`
+	Idle     int64        `json:"idle"` // seconds since the last move
+	Gain     *[2]int      `json:"gain,omitempty"`
 }
 
 func (now *table) show() *shown {
 	silent := now.silent()
 	view := &shown{V: now.V, State: now.State, Round: now.Round, Swap: now.Swap, Opening: now.Opening, Opener: now.Opener, Turn: now.turnSeat(), Black: now.Black, Renju: now.Renju, Clock: now.Clock, Moves: now.Moves,
-		Ask: now.Ask, Again: now.Again, Winner: now.Winner, How: now.How, Asked: now.Asked != "", Listed: now.Listed, Ready: now.Ready, Tried: now.Tried, Idle: time.Now().Unix() - now.Moved}
+		Ask: now.Ask, Again: now.Again, Winner: now.Winner, How: now.How, Asked: now.Asked != "", Listed: now.Listed, Declined: now.Declined, Watch: now.Watch, Ready: now.Ready, Tried: now.Tried, Idle: time.Now().Unix() - now.Moved, Gain: now.Gain}
 	for seat, who := range now.Seats {
 		view.Seats[seat] = shownSeat{Stand: now.Stand[seat], Silent: silent[seat]}
 		if isPerson(who) {
 			view.Seats[seat].Kind = "person"
 		} else if who != "" {
 			view.Seats[seat].Kind = "guest"
+			view.Seats[seat].Free = now.left(seat, silent[seat])
 		}
 	}
 	if now.Deadline > 0 {
@@ -372,7 +387,7 @@ func (now *table) does(key string, seat int, asked said) (no string, steps []sql
 		}
 		silent := now.silent()
 		for each, who := range now.Seats { // a guest who isn't coming back leaves the seat to another
-			if who != "" && !isPerson(who) && silent[each] > seatLet {
+			if who != "" && !isPerson(who) && (silent[each] > seatLet || !isPerson(key) && now.left(each, silent[each])) { // at once only to a guest: it is most often the same one, come back by the link
 				now.Seats[each], now.Stand[each] = key, false
 				return "", nil, true, nil
 			}

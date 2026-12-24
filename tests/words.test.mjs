@@ -30,3 +30,9 @@ test("the manifest says its name and what it is in every language", () => {
   const manifest = JSON.parse(readFileSync(new URL("../leafen-service-app.json", import.meta.url), "utf8"));
   for (const field of ["name", "description"]) assert.deepEqual(Object.keys(manifest[field]).sort(), [...LANGUAGES].sort());
 });
+
+test("the title font that is always there has every letter the Korean words use", () => {
+  const css = readFileSync(new URL("../ui/style.css", import.meta.url), "utf8"), range = /unicode-range:([^;]+);/.exec(css)[1].split(",").map((each) => each.trim().slice(2).split("-").map((hex) => Number.parseInt(hex, 16)));
+  const later = [...new Set(readFileSync(new URL("ko.json", folder), "utf8"))].filter((letter) => range.some(([a, z = a]) => letter.codePointAt(0) >= a && letter.codePointAt(0) <= z));
+  assert.deepEqual(later, []);
+});

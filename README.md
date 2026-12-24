@@ -1,9 +1,9 @@
 <p align="center"><img src="screenshots/title.png" alt="Omok: a wooden board with a few stones on it, in the light of a window" width="100%"></p>
 
-<h1 align="center">Omok</h1>
+<h1 align="center">Omok: Five in a Row</h1>
 
 <p align="center"><b>Five in a row, across a warm wooden board.</b><br>
-Three friends to play, a problem every day, and anyone you like by a link.</p>
+Seven neighbors to play, a problem every day, and anyone you like by a link.</p>
 
 <p align="center">Phone and desktop · Day and night · 58 languages · No ads, nothing to buy</p>
 
@@ -30,27 +30,49 @@ The board goes back to **the very move that decided the game**, shows you what w
 </td>
 </tr></table>
 
-## Someone sits across from you
+## Seven neighbors, seven ways to play
 
-Bori is new to it, too. Sol thinks twice. Haneul has seen it all. Each plays at three strengths, and as you get better, so does the one who sits down.
+<p align="center"><img src="screenshots/neighbors.png" alt="Bori, Danbi, Bau, Sol, Yeoul, Maru and Haneul" width="100%"></p>
+
+Danbi minds her own row. Bau closes every way in. Yeoul comes at you with one four after another. Each plays at three strengths, and as you win, someone stronger sits down.
 
 <table><tr>
-<td align="center"><img src="screenshots/mobile-1.png" alt="Playing Bori by day on a phone" width="260"><br><br><sub>Bori</sub></td>
-<td align="center"><img src="screenshots/mobile-2.png" alt="Playing Sol on a phone" width="260"><br><br><sub>Sol</sub></td>
-<td align="center"><img src="screenshots/mobile-3.png" alt="Playing Haneul by lamplight on a phone" width="260"><br><br><sub>Haneul, by lamplight</sub></td>
+<td align="center"><img src="screenshots/mobile-1.png" alt="Playing Bori by day on a phone" width="260"><br><br><sub>Bori, who is new to it, too</sub></td>
+<td align="center"><img src="screenshots/mobile-2.png" alt="Playing Yeoul by lamplight on a phone" width="260"><br><br><sub>Yeoul, by lamplight</sub></td>
+<td align="center"><img src="screenshots/mobile-3.png" alt="A lesson with Sol on a phone" width="260"><br><br><sub>A lesson with Sol</sub></td>
 </tr></table>
+
+Feeling brave? Play **till three are lost**, and see who you meet.
 
 ## Play a friend
 
-Send a link and play, no account needed. Or ask someone on your server, in one sitting or over days: the game waits where you left it. Freestyle or Renju, with a clock or without.
+Send a link and play, no account needed. Ask someone on your server, find whoever is around right now, or hand the phone across the table. In one sitting or over days: the game waits where you left it. And when two others are playing, you can pull up a chair and watch.
 
 <p align="center"><img src="screenshots/desktop-1.png" alt="Playing on a desktop" width="100%"></p>
 
-## The day's problem
+## A problem a day, and 550 more
 
 Once a day, everyone on your server gets **the same board**: win it with fours alone. A new one waits tomorrow.
 
-Begin on the train and finish at your desk: a game goes on where you left it.
+For the days when one is not enough, there is a book of 550 problems, and twelve short lessons that take you from the first five to the finer rules of Renju.
+
+## See where it turned
+
+After a game, go over it: **a line shows who was ahead at every stone**, and the board shows the moves that turned it, and what was better.
+
+<p align="center"><img src="screenshots/desktop-2.png" alt="Going over a finished game on a desktop" width="100%"></p>
+
+## Something to show for it
+
+Every game with someone moves your **skill** up or down, and you see by how much as it ends. There are 48 achievements, too, from your first win over Bori to a month of daily problems, and whatever you did before counts.
+
+## Make the table yours
+
+Six boards, from kaya to slate, and six kinds of stones, from shell to jade. All of them are there from the start.
+
+<p align="center"><img src="screenshots/desktop-3.png" alt="Choosing a board and stones" width="100%"></p>
+
+Begin on the train and finish at your desk: a game goes on where you left it. One key on the first screen turns the sound off, and it stays off.
 
 ## How to play
 

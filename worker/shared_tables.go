@@ -22,6 +22,7 @@ const (
 	awayAfter   = 30         // seconds without a word, and a screen shows them as gone
 	seatKept    = 120        // seconds before the one who stayed may go on without a guest
 	seatLet     = 600        // and before another may have the guest's seat
+	seatLeft    = 5          // where no screen of the guest's is there any more, another guest needn't wait longer
 	tablesMost  = 20         // of one person's at once
 	askedLasts  = 14 * 86400 // an invitation no one answered
 	listedLasts = 86400      // an open seat no one took
@@ -31,17 +32,19 @@ const (
 )
 
 type table struct {
-	Room   string    `json:"-"`
-	V      int       `json:"-"`
-	Seats  [2]string `json:"seats"`
-	Stand  [2]bool   `json:"stand"` // the computer plays for this seat meanwhile
-	Asked  string    `json:"asked"` // the person asked to the second seat, till they answer
-	Listed bool      `json:"listed"`
-	State  string    `json:"state"` // waiting, held (till both are ready), playing, over
-	Round  int       `json:"round"`
-	Ask    ask1      `json:"ask"`
-	Again  [2]bool   `json:"again"`
-	Moved  int64     `json:"moved"` // when something was last played, in seconds
+	Room     string    `json:"-"`
+	V        int       `json:"-"`
+	Seats    [2]string `json:"seats"`
+	Stand    [2]bool   `json:"stand"` // the computer plays for this seat meanwhile
+	Asked    string    `json:"asked"` // the person asked to the second seat, till they answer
+	Listed   bool      `json:"listed"`
+	Declined bool      `json:"declined,omitempty"` // who was asked said no
+	Watch    bool      `json:"watch"`              // anyone here may look on
+	State    string    `json:"state"`              // waiting, held (till both are ready), playing, over
+	Round    int       `json:"round"`
+	Ask      ask1      `json:"ask"`
+	Again    [2]bool   `json:"again"`
+	Moved    int64     `json:"moved"` // when something was last played, in seconds
 	match
 }
 
@@ -99,16 +102,16 @@ func readTable(room string) (*table, error) {
 func newTable(now *table) error {
 	now.Room, now.V = roomName(), 1
 	data, _ := json.Marshal(now)
-	return exec(`INSERT INTO tables (room, v, first, second, asked, listed, state, brief, touched, data) VALUES (?, 1, ?, ?, ?, ?, ?, 1, ?, ?)`,
-		now.Room, now.Seats[0], now.Seats[1], now.Asked, yes(now.Listed), now.State, time.Now().Unix(), string(data))
+	return exec(`INSERT INTO tables (room, v, first, second, asked, listed, watch, state, brief, touched, data) VALUES (?, 1, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+		now.Room, now.Seats[0], now.Seats[1], now.Asked, yes(now.Listed), yes(now.Watch), now.State, time.Now().Unix(), string(data))
 }
 
 // keepTable saves a table and what goes with it, whole or not at all, and only
 // if no one changed it since it was read: of two who press at once, one is first.
 func keepTable(now *table, with ...sqlStep) error {
 	data, _ := json.Marshal(now)
-	steps := append([]sqlStep{sqlExec(`UPDATE tables SET v = v + 1, first = ?, second = ?, asked = ?, listed = ?, state = ?, brief = ?, touched = ?, data = ?
-		WHERE room = ? AND v = ?`, now.Seats[0], now.Seats[1], now.Asked, yes(now.Listed), now.State, yes(now.short()), time.Now().Unix(), string(data), now.Room, now.V).changing(1)}, with...)
+	steps := append([]sqlStep{sqlExec(`UPDATE tables SET v = v + 1, first = ?, second = ?, asked = ?, listed = ?, watch = ?, state = ?, brief = ?, touched = ?, data = ?
+		WHERE room = ? AND v = ?`, now.Seats[0], now.Seats[1], now.Asked, yes(now.Listed), yes(now.Watch), now.State, yes(now.short()), time.Now().Unix(), string(data), now.Room, now.V).changing(1)}, with...)
 	_, err := sqlBatch(steps...)
 	if no, is := err.(*hostRefusal); is && no.Reason == "changes" {
 		return errStale
@@ -163,6 +166,19 @@ func (now *table) silent() [2]int64 {
 		}
 	}
 	return gone
+}
+
+// left says that a guest's screen is gone from the room, not only silent: whoever opens the link again comes as another guest.
+func (now *table) left(seat int, silent int64) bool {
+	who := now.Seats[seat]
+	if who == "" || isPerson(who) || silent < seatLeft {
+		return false
+	}
+	if silent > seatLet {
+		return true
+	}
+	reached, err := roomTell(now.Room, `{"there":true}`, "", []roomSender{{Guest: strings.TrimPrefix(who, "g:")}})
+	return err == nil && reached == 0
 }
 
 func isHere(room, key string) error {

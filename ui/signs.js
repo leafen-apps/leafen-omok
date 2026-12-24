@@ -125,9 +125,25 @@ export { Sight, WINS, SURE, FORK, PAIR as PAIR_UP };
 
 /** The rows the words about a found move speak of, to be ringed. */
 export function meant(game, found) {
-  if (found.kind === "win" || found.kind === "five" || found.turn < 0) return [];
+  if (found.kind === "win" || found.kind === "way" || found.kind === "five" || found.turn < 0) return [];
   const what = stands(new Sight({ renju: game.renju, moves: game.moves.slice(0, found.turn) }), found.turn % 2 === 0 ? 2 : 1);
   return what.rows.map((points) => ({ points, ink: what.level > 1 ? "danger" : "three" }));
+}
+
+/** Three points of which one is the one looked for: the two others make as much of a color's stones as any. */
+export function among(sight, color, point, least = 0) { // least: what a point has to make to be allowed there
+  const { worth, kind } = sight, sum = (p) => worth[color][p] + 0.6 * worth[3 - color][p], left = [];
+  for (let p = 0; p < 225; p++) if (p !== point && sight.board[p] === 0 && kind[color][p] < WINS && (!least || sight.kindAt(p, color) >= least) && worth[color][p] + worth[3 - color][p] > 0) left.push(p);
+  left.sort((a, z) => sum(z) - sum(a));
+  return [point, ...left.slice(0, 2)].sort((a, z) => a - z); // in the order of the board, so that it doesn't tell
+}
+
+/** Whether a point is on the line of a row, in it or within two of its ends. */
+export function besides(row, point) {
+  const at = (p) => [p % SIZE, Math.floor(p / SIZE)], [a, z] = [at(row[0]), at(row.at(-1))], [x, y] = at(point);
+  const dx = Math.sign(z[0] - a[0]), dy = Math.sign(z[1] - a[1]), long = Math.max(Math.abs(z[0] - a[0]), Math.abs(z[1] - a[1]));
+  const along = dx ? (x - a[0]) * dx : (y - a[1]) * dy;
+  return x === a[0] + dx * along && y === a[1] + dy * along && along >= -2 && along <= long + 2;
 }
 
 /** What decided a game, as the word for it that fits what is marked. */
@@ -136,6 +152,11 @@ export function why(game, found) {
   if (found.kind === "win") {
     const sight = new Sight({ renju: game.renju, moves: game.moves.slice(0, found.turn) }), me = found.turn % 2 === 0 ? 1 : 2;
     if (sight.kindAt(found.instead, me) === SURE) return twofold(sight, found.instead, me) ? "why.double" : "why.open";
+  }
+  if (found.kind === "three") { // it was blocked, and yet not where it had to be
+    const me = found.turn % 2 === 0 ? 1 : 2;
+    const sight = new Sight({ renju: game.renju, moves: game.moves.slice(0, found.turn) }), was = game.moves[found.turn];
+    if (careless(sight, was, me) === 0 && stands(sight, other(me)).rows.some((row) => besides(row, was))) return "why.side";
   }
   return `why.${found.kind}`;
 }

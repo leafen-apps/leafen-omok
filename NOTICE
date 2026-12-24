@@ -13,6 +13,10 @@ Gowun Batang, Copyright 2021 The Gowun Batang Project Authors
 (https://github.com/yangheeryu/Gowun-Batang), under the SIL Open Font License,
 Version 1.1 (see LICENSES/OFL-1.1.txt).
 
+The music and some of the sounds in ui/sound were made with AI models from
+written descriptions, for this game. Some sounds in ui/sound are by Kenney
+(kenney.nl), CC0.
+
 The pictures in ui/art/ were made with GPT Image, an image model, and finished
 by program.
 

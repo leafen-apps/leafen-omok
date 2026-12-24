@@ -132,6 +132,22 @@ export function play(game, point) {
   return "";
 }
 
+/** Whether no five can come any more, whoever plays where: every five points in a row hold both colors. Such a game is drawn. */
+export function dead(game) {
+  if (game.five || game.moves.length < 60) return false;
+  const { board } = game;
+  for (let point = 0; point < POINTS; point++) {
+    for (const [dx, dy] of LINES) {
+      const x = point % SIZE + 4 * dx, y = Math.floor(point / SIZE) + 4 * dy;
+      if (x >= SIZE || y < 0 || y >= SIZE) continue;
+      let seen = 0;
+      for (let i = 0; i < 5; i++) seen |= board[point + i * (dx + dy * SIZE)];
+      if (seen !== 3) return false;
+    }
+  }
+  return true;
+}
+
 /** Takes back the last stone. */
 export function takeBack(game) {
   if (game.moves.length === 0) return;

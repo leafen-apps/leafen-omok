@@ -1,58 +1,86 @@
 // Games between people: calling someone, and a game at a table in a room. The
 // server is the referee; this screen sends what its person does and shows what
 // the server answers.
-import { guestLink, joinRoom, link, pickPeople, run } from "./leafen.js";
-import { Sight, WINS, choose, lookBack } from "./engine.js";
+import { guestLink, joinRoom, link, pickPeople, recall } from "./leafen.js";
+import { run } from "./today.js";
+import { PLAIN, Sight, WINS, choose, lookBack } from "./engine.js";
 import { BLACK, colorOf, forbidden, replay } from "./rules.js";
 import { decides, fourOf, meant, read, stands, why } from "./signs.js";
 import { think } from "./solo.js";
 import { sound } from "./sound.js";
 import { $ } from "./table.js";
+import { thumb } from "./board.js";
 
-const says = ["hello", "good", "oops", "wait", "thanks", "more"];
+const says = ["hello", "luck", "good", "wow", "close", "oops", "think", "wait", "yes", "thanks", "more", "bye"];
 const nap = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export function make(app) {
-  const { say, el, icon, button, chip, table } = app;
+  const { say, el, icon, sign, button, chip, table } = app;
   let going = 0;
 
   const friends = {
-    me: BLACK, saved: { step: 3 }, room: null,
+    me: BLACK, saved: { step: 9 }, room: null,
 
     // ————— The first screen
     cards(card, small) {
       const { state } = app;
       for (const each of state.tables ?? []) {
+        if (each.state === "over" && (app.settings.saw ?? []).includes(`${each.room}:${each.round}`)) continue;
         const name = each.kind === "guest" ? say("guest") : each.name ? say("named", { name: each.name }) : say("someone");
-        if (each.asks === "me") {
-          card(icon("person"), say("asked.card", { name }), say(each.renju ? "renju" : "free") + (each.clock ? ` · ${say("clock.each", { count: each.clock })}` : ""), () => friends.enter(each.room), say("asked.new"));
-        } else if (each.state === "waiting") card(icon(each.listed ? "door" : "link"), say(each.asks === "them" ? "waits.for" : each.listed ? "waits.open" : "waits.link", { name }), say("waits.line"), () => friends.enter(each.room));
+        if (each.state === "over") card(small(read(each.moves), -1), each.won ? say("end.won") : say("table.ended"), say("table.with", { name }), () => friends.enter(each.room));
+        else if (each.asks === "me") {
+          card(sign("friends"), say("asked.card", { name }), say(each.renju ? "renju" : "free") + (each.clock ? ` · ${say("clock.each", { count: each.clock })}` : ""), () => friends.enter(each.room), say("asked.new"));
+        } else if (each.state === "waiting") card(sign(each.listed ? "door" : "link"), say(each.asks === "no" ? "waits.declined" : each.asks === "them" ? "waits.for" : each.listed ? "waits.open" : "waits.link", { name }), say(each.asks === "no" ? "waits.declined.line" : "waits.line"), () => friends.enter(each.room));
         else card(small(read(each.moves), -1), each.kind ? say("table.with", { name }) : say("table"), each.turn ? "" : say("table.theirs"), () => friends.enter(each.room), each.turn ? say("table.mine") : "");
       }
-      for (const each of (state.open ?? []).slice(0, 3)) card(icon("door"), say("open.card"), say(each.renju ? "renju" : "free") + (each.clock ? ` · ${say("clock.each", { count: each.clock })}` : ""), () => friends.enter(each.room));
+      for (const each of (state.open ?? []).slice(0, 3)) card(sign("door"), say("open.card"), say(each.renju ? "renju" : "free") + (each.clock ? ` · ${say("clock.each", { count: each.clock })}` : ""), () => friends.enter(each.room));
+    },
+    /** Sits down at once with whoever waits, or waits for the next who comes. */
+    async quick(how) {
+      const { room, found } = await app.reached(() => run("seek", { renju: how.renju, clock: how.clock }));
+      app.closeSheet();
+      await friends.enter(room);
+      if (found && friends.live()) friends.sits = true; // the seat may be taken by then: then another is looked for
+      if (!found) app.toast(say("seek.none"));
+      return room;
+    },
+    /** The games here that may be watched now. */
+    async watch() {
+      const sheet = app.sheet(say("live"), [el("p", { textContent: "…" })]);
+      return app.fills(sheet, "live", ({ games }) => {
+      const name = (each) => (each ? say("named", { name: each }) : say("someone"));
+      sheet.replaceChildren(sheet.firstElementChild, ...(games.length ? [el("div", { className: "rows" }, ...games.map((game) => {
+        const canvas = el("canvas", { className: "tiny" });
+        requestAnimationFrame(() => thumb(canvas, read(game.moves), colorOf, -1, document.documentElement.dataset.theme === "dark"));
+        return button("", { onclick: () => { sound.press(); app.closeSheet(); void friends.enter(game.room); } }, canvas, el("span", { className: "grow" }, el("b", {}, el("i", { className: "own black" }), ` ${name(game.names[0])} · `, el("i", { className: "own white" }), ` ${name(game.names[1])}`), el("small", { textContent: `${say(game.renju ? "renju" : "free")}${game.clock ? ` · ${say("clock.each", { count: game.clock })}` : ""}` })));
+      }))] : [el("p", { textContent: say("live.none") })]));
+      }, false);
     },
     sheet() {
-      const how = { renju: !!app.settings.renju, clock: 0, swap: app.player.skill > 1200 };
+      const how = { renju: !!app.settings.renju, clock: 0, swap: app.player.skill > 1200, watch: false };
       const call = async (more, key) => {
         key.setAttribute("aria-busy", "true");
-        try { const { room } = await run("invite", { ...how, ...more }); app.closeSheet(); return friends.enter(room); } catch (error) { app.toast(error.message); return undefined; } finally { key.removeAttribute("aria-busy"); }
+        try { const { room } = await app.reached(() => run("invite", { ...how, ...more })); app.closeSheet(); return friends.enter(room); } catch (error) { app.toast(error.message); return undefined; } finally { key.removeAttribute("aria-busy"); }
       };
       const row = (sign, title, line, press) => { const key = button("", { onclick: () => { sound.press(); void press(key); } }, icon(sign), el("span", { className: "grow" }, el("b", { textContent: title }), el("small", { textContent: line }))); return key; };
       const line = el("p", { textContent: say(how.renju ? "renju.line" : "free.line") });
       const rules = el("details", {}, el("summary", { textContent: say("friends.how") }),
         el("h3", { textContent: say("choose.rules") }), app.lists.picks([[false, say("free")], [true, say("renju")]], how.renju, (value) => { how.renju = value; line.textContent = say(value ? "renju.line" : "free.line"); }), line,
-        el("h3", { textContent: say("clock") }), app.lists.picks([[0, say("clock.none")], [30, say("clock.seconds", { count: 30 })], [60, say("clock.seconds", { count: 60 })]], how.clock, (value) => { how.clock = value; }),
-        app.toggle(say("swap"), say("swap.line"), how.swap, (is) => { how.swap = is; }));
+        el("h3", { textContent: say("clock") }), app.lists.picks([[0, say("clock.none")], [15, say("clock.seconds", { count: 15 })], [30, say("clock.seconds", { count: 30 })], [60, say("clock.seconds", { count: 60 })]], how.clock, (value) => { how.clock = value; }),
+        app.toggle(say("swap"), say("swap.line"), how.swap, (is) => { how.swap = is; }),
+        app.toggle(say("watch"), say("watch.line"), how.watch, (is) => { how.watch = is; }));
       app.sheet(say("friends"), [el("div", { className: "rows" },
+        row("quick", say("quick"), say("quick.line"), async (key) => { key.setAttribute("aria-busy", "true"); try { await friends.quick(how); } catch (error) { app.toast(error.message); } finally { key.removeAttribute("aria-busy"); } }),
         row("link", say("friends.link"), say("friends.link.line"), (key) => call({}, key)),
         row("person", say("friends.pick"), say("friends.pick.line"), async (key) => { let people; try { people = await pickPeople({ most: 1 }); } catch (error) { app.toast(error.message); return undefined; } return people?.length ? call({ person: people[0].id }, key) : undefined; }),
-        row("door", say("friends.open"), say("friends.open.line"), (key) => call({ listed: true }, key))), rules]);
+        row("door", say("friends.open"), say("friends.open.line"), (key) => call({ listed: true }, key)),
+        ...(app.state.live > 0 ? [row("eye", say("live"), say("live.count", { count: app.state.live }), () => friends.watch())] : [])), rules]);
     },
 
     // ————— At a table
     /** Whoever has only the link: a table is all there is. */
     async guest(room) {
-      app.settings = {}; app.guest = true;
+      app.guest = true; app.settings = (await recall("set").catch(() => null)) ?? {};
       document.body.classList.add("guest");
       app.dress();
       await friends.enter(room);
@@ -85,12 +113,14 @@ export function make(app) {
       friends.send("hello");
       friends.beat = setInterval(() => { if (!document.hidden) friends.send("here"); }, 12000);
       friends.second = setInterval(() => friends.tick(), 250);
+      friends.waits = setInterval(() => { if (!document.hidden && friends.you < 0 && app.guest && friends.now?.seats.some((seat) => seat.kind === "guest" && !seat.free)) friends.send("here"); }, 3500); // whose seat is free is known soon: it may be one's own
       document.addEventListener("visibilitychange", friends.seen);
     },
     seen() { if (!document.hidden && friends.room) friends.send("hello"); },
     leave() {
+      document.body.classList.remove("ending");
       going++;
-      clearInterval(friends.beat); clearInterval(friends.second);
+      clearInterval(friends.beat); clearInterval(friends.second); clearInterval(friends.waits);
       document.removeEventListener("visibilitychange", friends.seen);
       friends.room?.close(); friends.room = null; friends.at = "";
       document.body.classList.remove("aims");
@@ -101,7 +131,7 @@ export function make(app) {
       friends.over = true;
       table.aiming = false; table.ready(false); app.keys([]);
       clearInterval(friends.second);
-      app.panel({ title: say("table.gone"), tone: "", dots: null, why: message ?? "", main: app.guest ? { label: "table.retry", press: () => { const { at } = friends; friends.leave(); void friends.enter(at); } } : { label: "end.home", press: () => app.home() }, side: [], thumb: null, strip: null });
+      app.panel({ title: say("table.gone"), tone: "", dots: null, why: message ?? "", main: app.guest ? { label: "table.retry", press: () => { const { at } = friends; friends.leave(); void friends.enter(at); } } : { label: "end.home", press: () => app.home() }, side: [], strip: null });
     },
     send(what, more = {}) {
       if (!friends.room) return;
@@ -112,7 +142,13 @@ export function make(app) {
     },
 
     hear(told) {
-      if (told.you !== undefined) { friends.you = told.you; friends.draw(); return; }
+      if (told.you !== undefined) {
+        friends.you = told.you;
+        if (friends.sits && told.you < 0) { friends.sits = false; const now = friends.now; void friends.quick({ renju: !!now?.renju, clock: now?.clock ?? 0 }).catch((error) => app.toast(error.message)); return; }
+        friends.sits = false;
+        friends.draw(); return;
+      }
+      if (told.there) return; // the server only looks whether this screen is there
       if (told.gone) { friends.gone(say("table.gone.line")); return; }
       if (told.say) { friends.bubble(told.say); return; }
       const mine = told.n && friends.asked.get(told.n);
@@ -207,6 +243,7 @@ export function make(app) {
     draw() {
       const { now, you, seat } = friends, { board } = table;
       if (!now) return;
+      if (app.trying?.on) { if (now.state === "playing" && now.moves === friends.tries && !now.ask.what && !friends.away) return; app.trying.stop(true); } // whatever happens in the game itself comes first
       const them = 1 - seat, sitting = you >= 0;
       for (const [box, at] of [["them", them], ["me", seat]]) {
         const { kind, stand, silent } = now.seats[at], name = friends.nameOf(at), gone = !!kind && !stand && at !== you && silent > 30 && now.state !== "over" && now.state !== "waiting";
@@ -223,7 +260,7 @@ export function make(app) {
       const moverStands = now.seats[turn]?.stand;
       const color = colorOf(game.moves.length), may = sitting && playing && turn === you && !friends.pending && !friends.away && !(now.opening && game.moves.length >= 3);
       friends.me = friends.colorOfSeat(seat) || BLACK;
-      table.aiming = sitting && playing && !now.opening || may;
+      table.aiming = sitting && playing && !now.opening && !(now.ask.what && now.ask.by !== you) || may && !now.ask.what;
       table.ready(may, now.opening ? color : friends.colorOfSeat(you) || color);
       // Fours are pointed out to both, and to who only watches; threes are for the players to see.
       const bands = [], barred = [];
@@ -243,7 +280,7 @@ export function make(app) {
       if (now.ask.what) { line(now.ask.by === you ? "ask.sent" : `ask.${now.ask.what}`); return; }
       if (now.opening) { line(n < 3 ? (now.turn === you ? "swap.set" : "swap.wait") : now.turn === you ? "swap.pick" : "swap.picks", { count: 3 - n }); return; }
       if (now.turn === you && !friends.settled("first") && n < 2) { line("table.first"); return; }
-      if (now.turn === you && !friends.settled("block") && stands(friends.sight, 3 - friends.me).level === 2) { app.set({ learned: { ...app.settings.learned, block: true } }); table.say(say("table.block"), "danger"); return; }
+      if (now.turn === you && !friends.settled("block") && stands(friends.sight, 3 - friends.me).level === 2 && !friends.sight.all(friends.me, WINS).length) { app.set({ learned: { ...app.settings.learned, block: true } }); table.say(say("table.block"), "danger"); return; }
       const day = 86400, wins = 3 * day;
       if (!now.clock && now.idle > wins - day && now.seats.every((each) => each.kind === "person")) { line(now.idle >= wins ? (now.turn === you ? "idle.late" : "idle.may") : now.turn === you ? "idle.soon" : "idle.near"); return; }
       if (!now.clock && now.turn !== you && !app.guest && now.seats.every((each) => each.kind === "person")) {
@@ -258,35 +295,37 @@ export function make(app) {
       table.say("");
       if (box.dataset.waits === `${now.v}` && !box.hidden) return;
       if (you < 0 && now.asked) { // someone asked this person by name
-        app.panel({ title: say("asked.title", { name: friends.names[0] || say("someone") }), tone: "", dots: null, why: `${say(now.renju ? "renju.line" : "free.line")}${now.clock ? ` ${say("clock.each", { count: now.clock })}` : ""}`, main: { label: "asked.yes", press: () => { app.closePanel(); friends.send("sit"); } }, side: [{ label: "asked.no", press: async () => { try { app.take(await run("withdraw", { room: friends.at, screen: app.screenID })); } catch { /* it was gone already */ } app.home(); } }], thumb: null, strip: null });
+        app.panel({ title: say("asked.title", { name: friends.names[0] || say("someone") }), tone: "", dots: null, why: `${say(now.renju ? "renju.line" : "free.line")}${now.clock ? ` ${say("clock.each", { count: now.clock })}` : ""}`, main: { label: "asked.yes", press: () => { app.closePanel(); friends.send("sit"); } }, side: [{ label: "asked.no", press: async () => { try { app.take(await run("withdraw", { room: friends.at, screen: app.screenID })); } catch { /* it was gone already */ } app.home(); } }], strip: null });
         box.dataset.waits = `${now.v}`;
         return;
       }
+      if (now.declined) friends.toldLink = null; // it was one for the person asked
       const share = async () => {
         try {
           friends.toldLink ??= now.asked || now.listed ? await link(`table/${friends.at}`) : (await guestLink(friends.at, 1440)).url;
           await navigator.clipboard.writeText(friends.toldLink);
           app.toast(say("link.copied"));
         } catch (error) {
-          if (friends.toldLink) { app.sheet(say("link"), [el("p", { textContent: say("link.byHand") }), el("input", { value: friends.toldLink, readOnly: true, className: "address", onfocus: (event) => event.target.select() })]); return; }
+          if (friends.toldLink) { app.sheet(say("link"), [el("p", { textContent: say("link.byHand") }), el("input", { value: friends.toldLink, readOnly: true, className: "address", onfocus: (event) => event.target.select() })]); friends.byHand = app.sheets; return; }
           // No guests here: the link is one for people with an account.
           try { friends.toldLink = await link(`table/${friends.at}`); friends.inside = true; await share(); app.toast(say("link.inside")); } catch { app.toast(error.message); }
         }
       };
       app.panel({
-        title: say(now.asked ? "waits.for" : now.listed ? "waits.open" : "waits.friend", { name: friends.askedName || say("someone") }), tone: "", dots: null,
-        why: say(now.asked ? "waits.asked.line" : now.listed ? "waits.listed.line" : "waits.link.line"),
+        title: say(now.declined ? "waits.declined" : now.asked ? "waits.for" : now.listed ? "waits.open" : "waits.friend", { name: friends.askedName || say("someone") }), tone: "", dots: null,
+        why: say(now.declined ? "waits.declined.line" : now.asked ? "waits.asked.line" : now.listed ? "waits.listed.line" : "waits.link.line"),
         main: { label: "link.copy", press: () => void share() },
         side: [{ label: "waits.back", press: async () => { try { app.take(await run("withdraw", { room: friends.at, screen: app.screenID })); } catch { /* it was gone already */ } app.home(); } }, { label: "end.home", press: () => app.home() }],
-        thumb: null, strip: null,
+        strip: null,
       });
       box.dataset.waits = `${now.v}`;
     },
     keys() {
       const { now, you } = friends;
+      if (now.state !== "waiting" && friends.byHand) { if (friends.byHand === app.sheets) app.closeSheet(); friends.byHand = 0; } // whoever was called is here
       if (now.state !== "waiting" && $("after").dataset.waits) { delete $("after").dataset.waits; if (now.state !== "over") app.closePanel(); }
       if (you < 0) {
-        const free = now.seats.some((seat) => seat.kind === "guest" && seat.silent > 600);
+        const free = now.seats.some((seat) => seat.kind === "guest" && (seat.free && app.guest || seat.silent > 600));
         app.keys(free ? [{ id: "sit", icon: "person", label: "table.sit", press: () => friends.send("sit") }] : [], true);
         return;
       }
@@ -296,26 +335,33 @@ export function make(app) {
       if (now.state === "held") {
         if (!now.ready[you]) list.push({ id: "ready", icon: "hand", label: "ready", press: () => friends.send("ready") });
         if (now.idle >= 3 * 86400 && n >= 5 && now.ready[you] && !now.ready[1 - you]) list.push({ id: "idle", icon: "rank", label: "idle.end", press: () => friends.send("idle") });
-      } else if (now.ask.what && now.ask.by !== you) list.push({ id: "yes", icon: "hand", label: "ask.yes", press: () => friends.send("yes") }, { id: "no", icon: "close", label: "ask.no", press: () => friends.send("no") });
+      } else if (now.ask.what && now.ask.by !== you) {
+        const seen = friends.askSeen === now.ask.what ? friends.askSeenAt : (friends.askSeenAt = performance.now()), answer = (what) => () => { if (performance.now() - seen > 700) friends.send(what); }; // not what a finger was on its way to
+        friends.askSeen = now.ask.what;
+        list.push({ id: "yes", icon: "hand", label: "ask.yes", press: answer("yes") }, { id: "no", icon: "close", label: "ask.no", press: answer("no") });
+      }
       else if (now.opening && n >= 3 && now.turn === you) list.push({ id: "black", icon: "black", label: "swap.black", press: () => friends.send("pick", { what: "black" }) }, { id: "white", icon: "white", label: "swap.white", press: () => friends.send("pick", { what: "white" }) });
       else if (away) { list.push({ id: "stand", icon: "choose", label: "away.stand", press: () => friends.send("stand") }); if (n < 5 || other.silent > 3600) list.push({ id: "void", icon: "close", label: "away.void", press: () => friends.send("void") }); }
       else if (!now.clock && !guests && now.idle >= 3 * 86400 && now.turn !== you) list.push({ id: "idle", icon: "rank", label: "idle.end", press: () => friends.send("idle") });
-      else if (friends.askTell && !app.player.tell && !app.settings.askedTell && now.turn !== you && n > 1) list.push({ id: "tell", icon: "say", label: "tell.yes", press: () => { app.set({ askedTell: true }); friends.askTell = false; void run("set", { tell: true }).then((told) => { app.player.tell = told.player.tell; app.toast(say("tell.done")); friends.draw(); }, (error) => app.toast(error.message)); } }, { id: "untell", icon: "close", label: "tell.no", small: true, press: () => { app.set({ askedTell: true }); friends.askTell = false; friends.draw(); } });
       else {
         alone = false;
         const back = now.turn === you ? 2 : 1;
         list.push({ id: "askundo", icon: "undo", label: "undo", small: true, off: now.tried[you] || other.stand || now.opening || n < back + (now.swap ? 3 : 0), press: () => friends.send("ask", { what: "undo" }) });
         list.push({ id: "talk", icon: "say", label: "say", small: true, press: () => friends.talk() });
       }
-      list.push({ id: "more", icon: "more", label: "more", press: () => friends.more() });
+      if (!now.ask.what) friends.askSeen = "";
+      if (friends.askTell && now.turn === you) { app.set({ askedTell: true }); friends.askTell = false; } // asked once, and never in the way
+      if (friends.askTell && !alone) list.push({ id: "tell", icon: "say", label: "tell.yes", press: () => { app.set({ askedTell: true }); friends.askTell = false; void run("set", { tell: true }).then((told) => { app.player.tell = told.player.tell; app.toast(say("tell.done")); friends.draw(); }, (error) => app.toast(error.message)); } });
+      else list.push({ id: "more", icon: "more", label: "more", press: () => friends.more() });
       app.keys(list, alone);
     },
     more() {
       const { now, you } = friends, other = now.seats[1 - you];
       app.more([
-        !now.tried[you] && !now.opening && !other.stand && { label: "ask.draw.do", press: () => friends.send("ask", { what: "draw" }) },
-        !app.guest && { label: "link.copy.table", press: async () => { try { await navigator.clipboard.writeText(now.seats.some((each) => each.kind === "guest") ? (await guestLink(friends.at, 1440)).url : await link(`table/${friends.at}`)); app.toast(say("link.copied")); } catch (error) { app.toast(error.message); } } },
-        { label: app.settings.fours === false ? "more.foursOn" : "more.foursOff", press: () => { app.set({ fours: app.settings.fours === false }); friends.draw(); } },
+        !now.tried[you] && !now.opening && !other.stand && { label: "ask.draw.do", sign: "hand", press: () => friends.send("ask", { what: "draw" }) },
+        !app.guest && { label: "link.copy.table", sign: "link", press: async () => { try { await navigator.clipboard.writeText(now.seats.some((each) => each.kind === "guest") ? (await guestLink(friends.at, 1440)).url : await link(`table/${friends.at}`)); app.toast(say("link.copied")); } catch (error) { app.toast(error.message); } } },
+        { label: "settings.fours", is: app.settings.fours !== false, press: () => { app.set({ fours: app.settings.fours === false }); friends.draw(); } },
+        app.trying && now.state === "playing" && !now.opening && !now.ask.what && { label: "try", sign: "hand", press: () => { const { now } = friends; if (now?.state === "playing" && !now.opening && !now.ask.what && friends.pending == null) { app.trying.open({ moves: read(now.moves), renju: now.renju, me: friends.me, leave: () => friends.draw() }); friends.tries = now.moves; } } },
         { label: "more.resign", sure: "more.resignSure", press: () => friends.send("resign") },
       ].filter(Boolean));
     },
@@ -371,7 +417,7 @@ export function make(app) {
       friends.computing = true;
       const live = friends.live, { game } = friends, at = game.moves.length;
       try {
-        const [point] = await Promise.all([think(choose(game, 4), { board: table.board, still: live }), nap(800)]);
+        const [point] = await Promise.all([think(choose(game, PLAIN), { board: table.board, still: live }), nap(800)]);
         if (!live() || point === undefined || friends.game.moves.length !== at) return;
         if (friends.now.opening && at >= 3) friends.send("pick", { what: "black" }); else friends.send("place", { turn: at, at: point });
       } finally { setTimeout(() => { friends.computing = false; if (live()) friends.draw(); }, 400); }
@@ -391,6 +437,7 @@ export function make(app) {
       if (!live()) return;
       if (now.how !== "five") board.shade(0, 250);
       const began = performance.now();
+      document.body.classList.add("ending");
       table.onSkip = () => { if (performance.now() - began > 500) board.hurry(); };
       const looking = now.how === "five" ? think(lookBack(game), { board, through: true, still: live, most: 9000 }) : Promise.resolve(null);
       if (now.how === "five") { if (won || you < 0) { await board.win(game.five, true, game.moves.at(-1), () => { if (won && you >= 0) table.say(say("end.won"), "cheer"); sound.five(); }); } else { sound.lost(); await board.lose(game.five, game.moves.at(-1)); } } else await board.settle();
@@ -406,25 +453,33 @@ export function make(app) {
         await board.ring(game.moves[found.turn], found.instead);
       }
       if (!live()) return;
-      table.onSkip = null;
+      document.body.classList.remove("ending"); table.onSkip = null;
       board.shade(0, 300);
       friends.ending = false;
+      const home = !app.guest && you >= 0 ? run("look", { screen: app.screenID }).then((home) => { app.take(home); friends.skill = home.player.skill; }, () => {}) : null;
+      if (now.gain && home) { friends.skill = undefined; await Promise.race([home, nap(1200)]); if (!live()) return; if (friends.skill === undefined) void home.then(() => { if (live() && friends.now.state === "over" && !$("after").hidden) friends.panel(game); }); }
       friends.panel(game);
       if (!app.guest && you >= 0) {
-        void run("look", { screen: app.screenID }).then((home) => { app.take(home); }, () => {});
+        const round = `${friends.at || now.room}:${now.round}`;
+        if (!(app.settings.saw ?? []).includes(round)) app.set({ saw: [...(app.settings.saw ?? []), round].slice(-12) });
         void looking.then((late) => { if (late) void app.settle(`${friends.at || now.room}:${now.round}`, late); });
       }
+    },
+    /** One's skill, and what this game gave or took. */
+    gained() {
+      const { now, you, skill } = friends, gain = you >= 0 && !app.guest ? now.gain?.[you] : undefined;
+      return gain === undefined || skill === undefined ? undefined : `${say("skill")} \u2066${skill} (${gain > 0 ? "+" : gain < 0 ? "−" : "±"}${Math.abs(gain)})\u2069`;
     },
     panel(game) {
       const { now, you, looked, seat } = friends, won = now.winner >= 0 ? now.winner === seat : null, name = friends.nameOf(1 - seat);
       const title = now.how === "void" ? say("end.void") : won === null ? say("end.draw") : you < 0 ? say("end.watched", { name: friends.nameOf(now.winner) }) : say(won ? "end.won" : "end.lost.to", { name });
-      const how = ["resigned", "time", "idle"].includes(now.how) ? say(`how.${now.how}`) : "";
+      const how = now.how === "resigned" && (won || you < 0) ? say("how.theyResigned") : ["resigned", "time", "idle"].includes(now.how) ? say(`how.${now.how}`) : "";
       const again = you < 0 ? null : { label: now.again[you] ? "again.sent" : now.again[1 - you] ? "again.yes" : "end.same", press: () => { if (!now.again[you]) friends.send("again"); } };
       const back = !app.guest && you >= 0 && won === false && looked ? { label: "end.again", press: () => { const { at } = friends; app.backStage = 99; app.goBack({ step: app.player.step, mine: friends.me, renju: now.renju, moves: game.moves, of: `${at}:${now.round}`, turn: looked.turn, instead: looked.instead, why: looked.kind }); } } : null;
       const home = app.guest ? null : { label: "end.home", press: () => app.home() };
       app.panel({
-        title, tone: won && you >= 0 ? "gold" : "", won: won && you >= 0 ? friends.me : 0, dots: null, asked: you >= 0 && now.again[1 - seat] && !now.again[seat] ? say("again.asks", { name }) : "", why: how || (you >= 0 && won === false && looked ? $("words").dataset.text : ""),
-        main: again ?? home ?? { label: "end.watch", press: () => {} }, side: [back, again && home].filter(Boolean), thumb: null,
+        title, tone: won && you >= 0 ? "gold" : "", won: won && you >= 0 ? friends.me : 0, dots: null, undone: friends.gained(), asked: you >= 0 && now.again[1 - seat] && !now.again[seat] ? say("again.asks", { name }) : "", why: how || (you >= 0 && won === false && looked ? $("words").dataset.text : ""),
+        main: again ?? home ?? { label: "end.watch", press: () => {} }, side: [back, (app.guest || app.player.solo >= 9) && now.how !== "void" && game.moves.length >= 6 && { label: "review", press: () => void app.review.open({ game, me: you >= 0 ? friends.me : 0, found: looked, leave: () => { app.closePanel(); table.board.clean(); table.board.show(game.moves, colorOf); friends.panel(game); } }) }, again && home].filter(Boolean),
         strip: { length: game.moves.length, at: looked && won === false && you >= 0 ? looked.turn + 1 : game.moves.length, turned: looked?.turn ?? -1, move: (to) => {
           const { board } = table;
           board.gilded = null; board.mark({ ring: -1, hold: -1, line: null, bands: [] });

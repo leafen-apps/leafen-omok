@@ -5,11 +5,15 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BLACK, WHITE, fiveThrough, forbidden, newBoard, newGame, over, play, replay, takeBack, winnerOf } from "../ui/rules.js";
-import { Sight } from "../ui/engine.js";
-import { read, stands } from "../ui/signs.js";
-import { chances } from "./measure.mjs";
-import { fewest } from "./puzzles.mjs";
+import { BLACK, WHITE, dead, fiveThrough, forbidden, newBoard, newGame, over, play, replay, takeBack, turnOf, winnerOf } from "../ui/rules.js";
+import { Sight, choose, finish, follow, hint, lookBack, review } from "../ui/engine.js";
+import { LINES as COLLECTION } from "../ui/problems.js";
+import { answer, wayOn } from "../ui/tutor.js";
+import { holdsOut, leads, parse, trulyHolds } from "./collection.mjs";
+import { besides, read, stands, why as reason } from "../ui/signs.js";
+import { chances, match } from "./measure.mjs";
+import { NEAR, fewest, read as stonesOf, shared } from "./puzzles.mjs";
+import { LESSONS, answersTo, movesOf } from "../ui/lessons.js";
 
 /** A board from its rows: x black, o white, and * the point asked about. */
 export function drawn(...rows) {
@@ -124,4 +128,139 @@ test("a threat is told by what makes it, and where it is met", () => {
   assert.deepEqual([double.level, double.double, double.points], [1, true, [at(6, 7)]]);
   const open = stands(set([at(3, 7), at(4, 7), at(5, 7), at(6, 7)], []), 1);
   assert.deepEqual([open.level, open.double], [3, false]);
+});
+
+test("what a problem's hint shows is never said to lead nowhere, and a stone that holds does", { timeout: 60000 }, () => {
+  const kept = parse(COLLECTION), some = (kind, every) => kept.filter((each) => each.kind === kind).filter((_, i) => i % every === 0);
+  for (const { moves } of some("t", 9)) {
+    const game = replay(read(moves), false), me = turnOf(game);
+    while (!over(game)) {
+      assert.equal(play(game, finish(wayOn(new Sight(game), me))), "", moves);
+      if (over(game)) break;
+      const reply = finish(answer(game, me));
+      assert.equal(reply.holds, false, moves);
+      play(game, reply.point);
+    }
+    assert.equal(winnerOf(game), me, moves);
+  }
+  for (const { moves, holds } of some("h", 9)) for (const point of read(holds)) {
+    const game = replay(read(moves), false), me = turnOf(game);
+    play(game, point);
+    assert.equal(finish(wayOn(new Sight(game), 3 - me)), -1, moves);
+  }
+});
+
+test("where a hint says there is a win, following it wins", { timeout: 60000 }, () => {
+  const letters = "abcdefghijklmno", from = ["hhhgigjfjhihjihf", "hhihigjfhfhggfjh", "hhhgggfffhghfihf", "hhgifhghggeiffiieeddhihgiffiejgffediciheegdhcefg"]; // Renju, where the points a five would need are often barred
+  for (const text of from) {
+    const game = replay(text.match(/../g).map((two) => letters.indexOf(two[1]) * 15 + letters.indexOf(two[0])), true), me = turnOf(game);
+    while (!over(game) && game.moves.length < 90) {
+      const mine = turnOf(game) === me, told = mine ? finish(hint(game)) : null;
+      if (mine) assert.equal(told.lean, 2, `after ${game.moves.length} moves of ${text}`);
+      assert.equal(play(game, mine ? told.points[0] : finish(choose(game, 20, chances(game.moves.length)))), "");
+    }
+    assert.equal(winnerOf(game), me);
+  }
+});
+
+test("a hint and going over the game say the same of who has won", { timeout: 60000 }, () => {
+  const letters = "abcdefghijklmno", points = "hhgifhghggeiffiieeddhihgiffiejgffediciheegdhcefgehdedfbdefedcfbfcgchfdgcbh".match(/../g).map((two) => letters.indexOf(two[1]) * 15 + letters.indexOf(two[0]));
+  const { leans } = finish(review(replay(points, true)));
+  for (let at = 20; at < points.length; at += 2) {
+    assert.equal(finish(hint(replay(points.slice(0, at), true))).lean, 2, `the hint after ${at} moves`);
+    assert.ok(leans[at] > 0.9 && leans[at + 1] > 0.9, `gone over, after ${at} moves: ${leans[at]}, ${leans[at + 1]}`);
+  }
+});
+
+test("every problem of the collection is what it says: the hints lead to its win, and what holds, holds", { timeout: 240000 }, () => {
+  const n = {};
+  for (const each of parse(COLLECTION)) {
+    n[each.kind] = (n[each.kind] ?? 0) + 1;
+    if (each.kind === "h") { assert.equal(trulyHolds(each).length, each.holds.length / 2, `h${n.h}`); assert.ok(holdsOut(each), `h${n.h}: a win is left against it`); }
+    else assert.ok(leads(each), `${each.kind}${n[each.kind]}`);
+  }
+});
+
+test("no two of the days' problems are one, nor two places of the lessons", { timeout: 60000 }, () => {
+  const days = readFileSync(new URL("../worker/puzzles.txt", import.meta.url), "utf8").trim().split("\n").map((line) => stonesOf(line.slice(2)));
+  days.forEach((each, i) => { for (let k = 0; k < i; k++) assert.ok(shared(days[k], each) < NEAR, `${k + 1} and ${i + 1}`); });
+  const places = LESSONS.flat();
+  places.forEach((each, i) => { assert.ok(answersTo(each).length > 0); for (let k = 0; k < i; k++) assert.ok(shared(movesOf(places[k]), movesOf(each)) < 1, `places ${k + 1} and ${i + 1}`); });
+});
+
+test("what lost a game is told as it was: a three that was blocked on the wrong side isn't one left open", { timeout: 60000 }, () => {
+  // White's J9 closes one side of black's G12 H11 I10, where only F13 would have held.
+  const at = (text) => text.split(" ").map((each) => (15 - Number(each.slice(1))) * 15 + each.charCodeAt(0) - 65);
+  const black = at("H8 G9 H10 F10 F8 F11 H11 I11 D12 G12 I10"), white = at("I9 I8 H9 G10 F9 G11 I7 E11 J12 E7 J9");
+  const moves = black.flatMap((stone, i) => [stone, white[i]]), game = replay(moves, true);
+  assert.equal(reason(game, { turn: 21, instead: at("F13")[0], kind: "three" }), "why.side");
+  assert.equal(reason(replay([...moves.slice(0, 21), at("A1")[0]], true), { turn: 21, instead: at("F13")[0], kind: "three" }), "why.three");
+});
+
+test("a stone away from the three is not said to have blocked it", () => {
+  const at = (name) => (15 - Number(name.slice(1))) * 15 + name.charCodeAt(0) - 65;
+  const row = [at("F8"), at("G8"), at("H8")];
+  assert.ok(besides(row, at("E8")) && besides(row, at("I8")) && besides(row, at("D8")));
+  assert.ok(!besides(row, at("C8")) && !besides(row, at("G9")) && !besides(row, at("L11")));
+});
+
+test("a game gone over falls where it was lost, and not before", () => {
+  let seen = 0;
+  for (const seed of [1, 3, 5, 6, 8, 10, 11, 12]) {
+    const { game } = match(seed % 2 ? "expert" : "average", 15 + seed % 6, chances(seed * 131));
+    const found = game.five && finish(lookBack(game));
+    if (!found || found.instead < 0 || game.board[game.five[0]] !== 2) continue;
+    seen++;
+    const { leans, turns } = finish(review(game, found)), sign = found.turn % 2 === 0 ? 1 : -1;
+    assert.ok(leans[found.turn] * sign >= -0.5, `game ${seed}: told as lost before it was`);
+    assert.ok(leans.slice(found.turn + 1).every((lean) => lean * sign < -0.79), `game ${seed}: not told as lost after it was`);
+    const turn = turns.find((each) => each.turn === found.turn);
+    assert.ok(turn);
+    if (leans[found.turn] * sign < -0.15 && !["win", "way", "five"].includes(found.kind)) assert.ok(turn.late, `game ${seed}: behind by then, and not said so`);
+  }
+  assert.ok(seen >= 4);
+});
+
+test("what the hint gave is not blamed afterwards", () => {
+  for (const [first, step, me] of [["hhigih", 20, 1], ["hhghii", 18, 1], ["hhihhigg", 20, 1]]) {
+    const game = newGame();
+    for (const point of read(first)) play(game, point);
+    while (!over(game) && game.moves.length < 60) {
+      const mine = game.moves.length % 2 === me - 1, told = mine && finish(hint(game));
+      if (mine) (game.advised ??= {})[game.moves.length] = told.points;
+      play(game, mine ? told.points[0] : finish(choose(game, step, () => 0.3)));
+    }
+    if (!game.five || game.board[game.five[0]] === me) continue;
+    const found = finish(lookBack(game)), { turns } = finish(review(game, found));
+    for (const { turn } of [...turns, ...(found.instead >= 0 ? [found] : [])]) assert.ok(!game.advised[turn]?.includes(game.moves[turn]), `${first}: move ${turn + 1}`);
+  }
+});
+
+/** A game nobody can win: pairs side by side, one row the other way round of the last. */
+export const drawnOut = () => {
+  const [black, white] = [0, 1].map((half) => Array.from({ length: 225 }, (_, p) => p).filter((p) => (((p % 15) >> 1) + Math.floor(p / 15)) % 2 === half)), moves = [];
+  while (white.length && black.length) moves.push(black.shift(), white.shift());
+  return moves;
+};
+test("a game no five can come of is drawn before the board is full", () => {
+  const game = newGame(), moves = drawnOut();
+  let since = -1;
+  for (const point of moves) {
+    assert.equal(play(game, point), "");
+    if (since < 0 && dead(game)) since = game.moves.length;
+  }
+  assert.ok(since > 60 && since < 225, `drawn from ${since} on`);
+  assert.equal(over(game), false); // a table of two people plays on till they agree
+  assert.equal(dead(replay(moves.slice(0, since - 1))), false);
+});
+
+test("from a better point it goes on by moves that may be made, and stops at a five", () => {
+  for (const seed of [3, 11, 19, 27]) {
+    const { game } = match("average", 6, chances(seed)), { turns } = finish(review(game));
+    for (const { turn, instead } of turns.filter(({ instead }) => instead >= 0)) {
+      const line = finish(follow(game, turn, instead)), again = replay(game.moves.slice(0, turn), game.renju);
+      assert.ok(line[0] === instead && line.length <= 5 && (line.length > 1 || fiveThrough(replay([...game.moves.slice(0, turn), instead], game.renju).board, instead)));
+      for (const point of line) { assert.ok(!over(again), "nothing after a five"); assert.ok(play(again, point) !== false, "a move that may not be made"); }
+    }
+  }
 });

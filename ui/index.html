@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Omok</title>
+<title>Omok: Five in a Row</title>
 <link rel="stylesheet" href="./style.css">
 </head>
 <body data-screen="wait" class="waits raw">
-<div id="room" aria-hidden="true"><div class="wood"></div><div id="far"></div><div class="light"></div><div class="things"><i id="thing-a"></i><i id="thing-b"></i><i id="thing-c"></i></div><div class="leaves"><canvas id="leaves"></canvas></div><div id="shade" hidden></div><div id="glory"></div><div id="lamp"></div></div>
+<div id="room" aria-hidden="true"><div class="wood"></div><div id="far"></div><div id="sill"></div><div class="light"></div><div class="things"><i id="thing-a"></i><i id="thing-b"></i><i id="thing-c"></i></div><div class="leaves sun"><canvas id="roomsun"></canvas></div><div class="leaves"><canvas id="leaves"></canvas></div><div id="shade" hidden></div><div id="glory"></div><div id="lamp"></div></div>
 
 <canvas id="party" aria-hidden="true" hidden></canvas>
 <main id="home">
@@ -27,7 +27,7 @@
   <header><button class="plain back" type="button"></button><span id="title"></span><button class="plain sound" type="button"></button></header>
   <section id="them" class="seat"><span class="face"></span><span class="who"><b class="name"></b><span class="dots"></span><small class="note"></small></span><span class="clock" hidden></span><span class="stone"></span></section>
   <p id="words" aria-live="polite"><span></span></p>
-  <div id="stage"><canvas id="board" tabindex="0"></canvas><span class="overleaves" aria-hidden="true"><span class="leaves"><canvas id="boardleaves"></canvas></span><span class="leaves sun"><canvas id="boardsun"></canvas></span></span></div>
+  <div id="stage"><canvas id="board" tabindex="0"></canvas><span class="overleaves" aria-hidden="true"><span class="leaves"><canvas id="boardleaves"></canvas></span></span></div>
   <section id="me" class="seat"><span class="face"></span><span class="who"><b class="name"></b><span class="dots"></span><small class="note"></small></span><span class="clock" hidden></span><span class="stone"></span></section>
   <div id="keys"><div class="more"></div><button id="put" class="big" type="button" disabled></button></div>
   <section id="after" hidden></section>
