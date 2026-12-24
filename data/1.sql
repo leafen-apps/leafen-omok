@@ -1,0 +1,88 @@
+CREATE TABLE players (
+  person TEXT PRIMARY KEY,
+  screen TEXT NOT NULL DEFAULT '',
+  nameless INTEGER NOT NULL DEFAULT 0,
+  tell INTEGER NOT NULL DEFAULT 0,
+  settings TEXT NOT NULL DEFAULT '{}',
+  step INTEGER NOT NULL DEFAULT 0,
+  solo INTEGER NOT NULL DEFAULT 0,
+  top INTEGER NOT NULL DEFAULT 0,
+  stamps INTEGER NOT NULL DEFAULT 0,
+  back INTEGER NOT NULL DEFAULT 0,
+  skill INTEGER NOT NULL DEFAULT 1000,
+  scored INTEGER NOT NULL DEFAULT 0,
+  games INTEGER NOT NULL DEFAULT 0,
+  wins INTEGER NOT NULL DEFAULT 0,
+  run INTEGER NOT NULL DEFAULT 0,
+  longest INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX players_skill ON players (skill);
+CREATE TABLE solo (
+  person TEXT NOT NULL,
+  slot TEXT NOT NULL,
+  game TEXT NOT NULL,
+  PRIMARY KEY (person, slot)
+);
+CREATE TABLE finished (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  person TEXT NOT NULL,
+  key TEXT NOT NULL,
+  foe TEXT NOT NULL,
+  step INTEGER NOT NULL,
+  color INTEGER NOT NULL,
+  renju INTEGER NOT NULL,
+  moves TEXT NOT NULL,
+  result TEXT NOT NULL,
+  how TEXT NOT NULL,
+  turn INTEGER NOT NULL DEFAULT -1,
+  instead INTEGER NOT NULL DEFAULT -1,
+  why TEXT NOT NULL DEFAULT '',
+  again INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (person, key)
+);
+CREATE TABLE tables (
+  room TEXT PRIMARY KEY,
+  v INTEGER NOT NULL,
+  first TEXT NOT NULL,
+  second TEXT NOT NULL,
+  asked TEXT NOT NULL,
+  listed INTEGER NOT NULL,
+  state TEXT NOT NULL,
+  brief INTEGER NOT NULL,
+  touched INTEGER NOT NULL,
+  data TEXT NOT NULL
+);
+CREATE INDEX tables_first ON tables (first);
+CREATE INDEX tables_second ON tables (second);
+CREATE INDEX tables_asked ON tables (asked);
+CREATE INDEX tables_touched ON tables (touched);
+CREATE TABLE here (
+  room TEXT NOT NULL,
+  who TEXT NOT NULL,
+  seen INTEGER NOT NULL,
+  said INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (room, who)
+);
+CREATE TABLE pairs (
+  one TEXT NOT NULL,
+  two TEXT NOT NULL,
+  black TEXT NOT NULL,
+  week TEXT NOT NULL,
+  scored INTEGER NOT NULL,
+  one_won INTEGER NOT NULL,
+  two_won INTEGER NOT NULL,
+  PRIMARY KEY (one, two)
+);
+CREATE TABLE weeks (
+  week TEXT NOT NULL,
+  person TEXT NOT NULL,
+  won INTEGER NOT NULL DEFAULT 0,
+  alone INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (week, person)
+);
+CREATE INDEX weeks_won ON weeks (week, won);
+CREATE TABLE solved (
+  day INTEGER NOT NULL,
+  person TEXT NOT NULL,
+  PRIMARY KEY (day, person)
+);

@@ -1,0 +1,21 @@
+Required Notice: Copyright 2026 Leafen contributors (https://github.com/leafen-apps/omok)
+
+This repository is under the PolyForm Shield License 1.0.0 (see LICENSE.md).
+For other terms, write to hello@leafen.org.
+
+worker/host.go, ui/leafen.js and ui/leafen-doc.js are copies of Leafen's app
+platform SDK (https://github.com/leafen-org/leafen, sdk/platform), Copyright 2026
+Leafen contributors, under the Apache License, Version 2.0 (see
+LICENSES/Apache-2.0.txt).
+
+ui/fonts/gowun-batang.woff2 and ui/fonts/gowun-batang-names.woff2 are parts of
+Gowun Batang, Copyright 2021 The Gowun Batang Project Authors
+(https://github.com/yangheeryu/Gowun-Batang), under the SIL Open Font License,
+Version 1.1 (see LICENSES/OFL-1.1.txt).
+
+The pictures in ui/art/ were made with GPT Image, an image model, and finished
+by program.
+
+The built worker, workers/main.wasm, holds parts of Go's runtime and standard
+library (https://go.dev), Copyright 2009 The Go Authors, under the BSD 3-Clause
+License (see LICENSES/BSD-3-Clause-Go.txt).
